@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#061426">
+<title>Echo — Personal AI</title>
+<style>
+:root{color-scheme:dark;--bg:#061426;--panel:#0b2038;--cyan:#57d8ff;--line:#17496a;--muted:#9ab7ca}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 18%,#103b60 0,#061426 48%,#030914 100%);color:#eaf8ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100svh}
+.app{max-width:720px;margin:auto;min-height:100svh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 4px;border-bottom:1px solid #17496a}
+.brand{font-size:20px;letter-spacing:5px;color:var(--cyan);font-weight:700;text-shadow:0 0 14px #35caff88}.status{font-size:11px;color:#9fe9ff;letter-spacing:1px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;padding:22px 0 12px}
+.core{width:174px;height:174px;border-radius:50%;display:grid;place-items:center;position:relative;margin:8px auto 14px;background:radial-gradient(circle,#1b6488 0,#0c2c4b 45%,#07182a 70%);border:1px solid #55d8ff99;box-shadow:0 0 22px #16bfff55,inset 0 0 24px #1aa8dd55}
+.core:before,.core:after{content:"";position:absolute;border:1px solid #57d8ff88;border-radius:50%;inset:-10px;animation:spin 12s linear infinite}.core:after{inset:-20px;border-style:dashed;opacity:.5;animation-direction:reverse;animation-duration:24s}
+@keyframes spin{to{transform:rotate(360deg)}}.orb{font-size:58px;color:#9beaff;text-shadow:0 0 20px #42d6ff}
+h1{font-size:13px;letter-spacing:4px;color:#9deaff;margin:10px 0 4px}.sub{font-size:11px;color:var(--muted);letter-spacing:2px}
+.chat{width:100%;display:flex;flex-direction:column;gap:10px;margin:20px 0 10px;max-height:36svh;overflow:auto;padding:4px}
+.msg{max-width:88%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#0a2036eF;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:#0c3c5b;border-color:#24769a}.msg.ai{align-self:flex-start}
+.controls{width:100%;display:flex;gap:8px;align-items:center}.controls input{min-width:0;flex:1;border:1px solid #235779;background:#07192b;color:white;border-radius:13px;padding:14px;font-size:16px;outline:none}.controls input:focus{border-color:var(--cyan)}
+button{border:1px solid #3285a8;background:#0b3450;color:#dff8ff;border-radius:13px;padding:12px 14px;font-size:14px}button:active{transform:scale(.97)}.mic{width:50px;height:48px;border-radius:50%;font-size:19px}.primary{background:linear-gradient(135deg,#0879a8,#12466d);font-weight:700}
+.tools{display:flex;gap:8px;margin:12px 0 4px;flex-wrap:wrap;justify-content:center}.hint{font-size:11px;color:#89a9bd;text-align:center;line-height:1.5;margin:12px 0 16px}
+footer{border-top:1px solid #17496a;padding:12px 2px 16px;color:#7596ad;font-size:10px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand">E C H O</div><div class="status" id="status">● SYSTEM READY</div></header>
+<main>
+<div class="core"><div class="orb">◈</div></div>
+<h1>PERSONAL AI INTERFACE</h1><div class="sub">VOICE · INTELLIGENCE · RESPONSE</div>
+<div class="chat" id="chat" aria-live="polite">
+<div class="msg ai">Echo 온라인입니다. 무엇을 도와드릴까요?</div>
+</div>
+<div class="controls">
+<button class="mic" id="mic" aria-label="음성 입력">🎙</button>
+<input id="prompt" placeholder="Echo에게 메시지 보내기" autocomplete="off">
+<button class="primary" id="send">전송</button>
+</div>
+<div class="tools"><button id="voice">🔊 음성 켜짐</button><button id="testVoice">▶ 음성 테스트</button><button id="clear">대화 지우기</button></div>
+<div class="tools" style="width:100%;max-width:420px;justify-content:center">
+<label for="voiceSelect" style="font-size:12px;color:#9ab7ca;align-self:center">Echo 음성</label>
+<select id="voiceSelect" aria-label="Echo 음성 선택" style="max-width:260px;min-width:0;flex:1;border:1px solid #235779;background:#07192b;color:#eaf8ff;border-radius:10px;padding:10px;font-size:13px">
+<option value="">기본 한국어 음성</option>
+</select>
+</div>
+<div class="hint" id="hint">마이크 버튼 또는 텍스트 입력으로 대화하세요.<br>현재는 로컬 데모 모드입니다. 실제 AI 연결은 보안 서버 설정 후 활성화됩니다.</div>
+</main>
+<footer>ECHO // PERSONAL ASSISTANT PROTOTYPE</footer>
+</div>
+<script>
+const chat=document.getElementById('chat'),input=document.getElementById('prompt'),statusEl=document.getElementById('status'),hint=document.getElementById('hint');
+let voiceOn=true,recognition=null,availableVoices=[];
+const voiceSelect=document.getElementById('voiceSelect');
+function add(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight}
+function loadVoices(){
+ if(!('speechSynthesis'in window))return;
+ availableVoices=window.speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('ko'));
+ const previous=voiceSelect.value;
+ voiceSelect.innerHTML='<option value="">기본 한국어 음성 자동 선택</option>';
+ availableVoices.forEach((v,i)=>{
+  const option=document.createElement('option');
+  option.value=String(i);option.textContent=v.name+' · '+v.lang;
+  voiceSelect.appendChild(option);
+ });
+ if(previous&&availableVoices[Number(previous)])voiceSelect.value=previous;
+ if(!availableVoices.length)hint.textContent='한국어 음성 목록을 불러오는 중이거나, 이 브라우저에서 음성 목록을 제공하지 않습니다. 음성 테스트를 눌러 확인해주세요.';
+}
+function speak(text){
+ if(!voiceOn||!('speechSynthesis'in window)){return}
+ const synth=window.speechSynthesis;
+ synth.cancel();
+ const u=new SpeechSynthesisUtterance(text);
+ u.lang='ko-KR';
+ u.rate=.92;
+ u.pitch=.88;
+ const selected=voiceSelect.value;
+ if(selected!==''&&availableVoices[Number(selected)])u.voice=availableVoices[Number(selected)];
+ else{
+  const ko=availableVoices.find(v=>/ko[-_]KR/i.test(v.lang))||availableVoices[0];
+  if(ko)u.voice=ko;
+ }
+ u.onstart=()=>{statusEl.textContent='● SPEAKING'};
+ u.onend=()=>{statusEl.textContent='● SYSTEM READY'};
+ u.onerror=()=>{statusEl.textContent='● SYSTEM READY';hint.textContent='음성 재생이 제한되었습니다. 음성 테스트 버튼을 다시 눌러보세요.'};
+ synth.speak(u);
+}
+function testVoice(){
+ if(!('speechSynthesis'in window)){hint.textContent='이 브라우저에서는 음성 출력 기능을 사용할 수 없습니다.';return}
+ voiceOn=true;
+ document.getElementById('voice').textContent='🔊 음성 켜짐';
+ speak('안녕하세요. Echo입니다. 무엇을 도와드릴까요?');
+}
+function localReply(q){const s=q.toLowerCase();if(/안녕|hello|hi/.test(s))return'안녕하세요. Echo 시스템이 정상 작동 중입니다. 무엇을 도와드릴까요?';if(/시간|날짜/.test(s))return'현재 기기의 날짜와 시간은 '+new Date().toLocaleString('ko-KR')+'입니다.';if(/이름/.test(s))return'제 이름은 Echo입니다. 당신의 개인 AI 비서 프로토타입입니다.';if(/기능|할 수 있/.test(s))return'현재 텍스트 대화와 음성 읽어주기를 지원합니다. 실제 AI 연결, 기억 저장, 검색 기능은 보안 서버를 연결한 뒤 추가할 수 있습니다.';return'요청을 확인했습니다. 현재 Echo는 화면과 음성 기능을 시험하는 데모 모드입니다. 실제 AI 답변을 사용하려면 보안된 AI 서버 주소를 연결해야 합니다.'}
+async function send(){const q=input.value.trim();if(!q)return;add(q,'user');input.value='';statusEl.textContent='● PROCESSING';let reply;
+try{const endpoint=localStorage.getItem('echo_endpoint');if(endpoint){const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,session_id:'echo-iphone'})});if(!r.ok)throw new Error('server');const d=await r.json();reply=d.reply||'서버에서 답변을 받지 못했습니다.'}else{await new Promise(r=>setTimeout(r,450));reply=localReply(q)}}catch(e){reply='AI 서버에 연결하지 못했습니다. 네트워크와 서버 주소를 확인해주세요.'}
+add(reply,'ai');speak(reply);statusEl.textContent='● SYSTEM READY'}
+document.getElementById('send').onclick=send;input.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+document.getElementById('voice').onclick=()=>{voiceOn=!voiceOn;document.getElementById('voice').textContent=voiceOn?'🔊 음성 켜짐':'🔇 음성 꺼짐';if(!voiceOn&&'speechSynthesis'in window)window.speechSynthesis.cancel()};
+document.getElementById('testVoice').onclick=testVoice;
+voiceSelect.addEventListener('change',()=>{hint.textContent='음성을 선택했습니다. [음성 테스트]를 눌러 실제 목소리를 확인해주세요.'});
+document.getElementById('clear').onclick=()=>{chat.innerHTML='';add('대화 기록을 화면에서 지웠습니다. 무엇을 도와드릴까요?','ai')};
+document.getElementById('mic').onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){hint.textContent='이 Safari 환경에서는 웹 음성 인식이 지원되지 않을 수 있습니다. 키보드 받아쓰기를 사용하거나 텍스트로 입력해주세요.';return}
+ if(recognition){recognition.stop();recognition=null;return}
+ recognition=new SR();recognition.lang='ko-KR';recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>{statusEl.textContent='● LISTENING';hint.textContent='말씀해주세요…'};
+ recognition.onresult=e=>{input.value=e.results[0][0].transcript;send()};
+ recognition.onerror=()=>{hint.textContent='음성 인식을 사용할 수 없습니다. 텍스트 입력을 이용해주세요.';statusEl.textContent='● SYSTEM READY'};
+ recognition.onend=()=>{statusEl.textContent='● SYSTEM READY';recognition=null};
+ recognition.start();
+};
+if(!('speechSynthesis'in window)){document.getElementById('voice').disabled=true;document.getElementById('testVoice').disabled=true;hint.textContent='이 브라우저는 음성 출력을 지원하지 않습니다.'}
+else{
+ loadVoices();
+ window.speechSynthesis.onvoiceschanged=loadVoices;
+}
+</script>
+</body>
+</html>
